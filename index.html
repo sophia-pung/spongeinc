@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Northern Lights Aurora Borealis</title>
+  <style>
+    html {
+      height: 100%;
+      overflow: hidden; /* fully disable scrolling */
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      /* Night sky gradient background */
+      background: linear-gradient(
+        180deg,
+        #233055 0%,     /* top: deep space */
+        #2e6351 45%,    /* mid: navy */
+        #3d4e35 70%,    /* lower sky: blue-teal */
+        #3d4e35 100%    /* horizon/lake tint */
+      );
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0; /* top:0; right:0; bottom:0; left:0 */
+      width: 120vw;
+      height: 120vh;
+    }
+    #lake {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 0;
+      /* width intentionally not set; it will scale from height to keep aspect */
+      height: 140vh; /* requested fixed proportion */
+      min-height: 140vh;
+      max-height: 140vh;
+      object-fit: cover;
+      object-position: bottom center;
+      z-index: 5;
+      pointer-events: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <img id="lake" src="assets/WideMirrorLake.svg" alt="Mirror Lake silhouette" />
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    // Transparent scene so CSS gradient shows through
+    
+    // Screen-aligned orthographic camera to avoid perspective stretch/tiling
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x000000, 0);
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const noiseFunction = `
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+      vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+      
+      float snoise(vec3 v) {
+        const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+        const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+        
+        vec3 i  = floor(v + dot(v, C.yyy));
+        vec3 x0 = v - i + dot(i, C.xxx);
+        
+        vec3 g = step(x0.yzx, x0.xyz);
+        vec3 l = 1.0 - g;
+        vec3 i1 = min(g.xyz, l.zxy);
+        vec3 i2 = max(g.xyz, l.zxy);
+        
+        vec3 x1 = x0 - i1 + C.xxx;
+        vec3 x2 = x0 - i2 + C.yyy;
+        vec3 x3 = x0 - D.yyy;
+        
+        i = mod289(i);
+        vec4 p = permute(permute(permute(
+                  i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+        
+        float n_ = 0.142857142857;
+        vec3 ns = n_ * D.wyz - D.xzx;
+        
+        vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+        
+        vec4 x_ = floor(j * ns.z);
+        vec4 y_ = floor(j - 7.0 * x_);
+        
+        vec4 x = x_ *ns.x + ns.yyyy;
+        vec4 y = y_ *ns.x + ns.yyyy;
+        vec4 h = 1.0 - abs(x) - abs(y);
+        
+        vec4 b0 = vec4(x.xy, y.xy);
+        vec4 b1 = vec4(x.zw, y.zw);
+        
+        vec4 s0 = floor(b0)*2.0 + 1.0;
+        vec4 s1 = floor(b1)*2.0 + 1.0;
+        vec4 sh = -step(h, vec4(0.0));
+        
+        vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+        vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+        
+        vec3 p0 = vec3(a0.xy, h.x);
+        vec3 p1 = vec3(a0.zw, h.y);
+        vec3 p2 = vec3(a1.xy, h.z);
+        vec3 p3 = vec3(a1.zw, h.w);
+        
+        vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+        p0 *= norm.x;
+        p1 *= norm.y;
+        p2 *= norm.z;
+        p3 *= norm.w;
+        
+        vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+        m = m * m;
+        return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+      }
+      
+      float fbm(vec3 p) {
+        float sum = 0.0;
+        float amp = 0.5;
+        float freq = 1.0;
+        
+        for (int i = 0; i < 5; i++) {
+          sum += amp * snoise(p * freq);
+          amp *= 0.5;
+          freq *= 2.0;
+        }
+        
+        return sum;
+      }
+    `;
+
+    const shaderMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        time: { value: 0 },
+        resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vPosition;
+        
+        void main() {
+          vUv = uv;
+          vPosition = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float time;
+        uniform vec2 resolution;
+        varying vec2 vUv;
+        varying vec3 vPosition;
+        
+        ${noiseFunction}
+        
+        void main() {
+          vec2 uv = vUv;
+          
+          float x = uv.x;
+          float y = 1.0 - uv.y; // flip vertically so aurora sits near the top
+          
+          // Keep visual width constant: normalize X to a reference pixel width
+          // Adjust 1440.0 to your preferred base width
+          float xw = (uv.x * resolution.x) / 1440.0;
+          
+          float drift = time * 0.03;
+          
+          vec3 noiseCoord = vec3(
+            (xw + drift) * 12.0,
+            y * 1.0,
+            time * 0.015
+          );
+          
+          float n = fbm(noiseCoord);
+          
+          float sway = sin((xw + drift) * 14.0 + time * 0.08 + n * 2.0) * 0.06;
+          sway += sin((xw + drift) * 7.0 - time * 0.05) * 0.09;
+          
+          vec3 swayedCoord = vec3(
+            (xw + drift) * 12.0,
+            (y + sway) * 1.0,
+            time * 0.015
+          );
+          n = fbm(swayedCoord);
+          
+          float curtain = smoothstep(0.2, 0.28, n) * smoothstep(0.7, 0.5, n);
+          curtain = pow(curtain, 2.0);
+          
+          float topLimit = smoothstep(0.0, 0.15, y);
+          float bottomLimit = smoothstep(0.35, 0.68, 1.0 - y);
+          float heightFade = topLimit * bottomLimit;
+          
+          float pulse = 0.75 + 0.25 * sin(time * 0.15);
+          
+          float intensity = curtain * heightFade * pulse;
+          intensity = clamp(intensity * 2.5, 0.0, 1.0);
+          
+          vec3 brightGreen = vec3(0.2, 1.0, 0.4);
+          vec3 deepGreen = vec3(0.1, 0.7, 0.2);
+          vec3 blue = vec3(0.3, 0.6, 1.0);
+          vec3 purple = vec3(0.7, 0.3, 0.9);
+          
+          vec3 color;
+          if (y < 0.35) {
+            color = mix(deepGreen, brightGreen, intensity);
+          } else if (y < 0.55) {
+            float t = (y - 0.35) / 0.2;
+            vec3 greenColor = mix(deepGreen, brightGreen, intensity);
+            color = mix(greenColor, blue, t);
+          } else {
+            float t = (y - 0.55) / 0.13;
+            color = mix(blue, purple, t);
+          }
+          
+          color *= intensity * 1.8;
+          
+          float stars = 0.0;
+          if (intensity < 0.25) {
+            vec3 starCoord = vec3(uv * 60.0, 0.0);
+            float starNoise = snoise(starCoord);
+            stars = step(0.985, starNoise) * (1.0 - intensity * 4.0);
+          }
+          
+          color += vec3(stars * 0.8);
+          
+          float topGlow = pow(smoothstep(0.3, 0.7, y), 2.0) * intensity;
+          color += mix(brightGreen, purple, smoothstep(0.5, 0.68, y)) * topGlow * 0.25;
+          
+          // Use intensity as alpha so background gradient shows through
+          gl_FragColor = vec4(color, clamp(intensity, 0.0, 0.85));
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const geometry = new THREE.PlaneGeometry(2, 2, 1, 1); // fullscreen quad in NDC
+    const mesh = new THREE.Mesh(geometry, shaderMaterial);
+    mesh.frustumCulled = false; // always render
+    scene.add(mesh);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      shaderMaterial.uniforms.time.value += 0.016;
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      shaderMaterial.uniforms.resolution.value.set(window.innerWidth, window.innerHeight);
+    });
+
+    // Lake height is hard-coded in CSS; no runtime resizing
+  </script>
+</body>
+</html>
