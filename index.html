@@ -3,7 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Northern Lights Aurora Borealis</title>
+  <title>SPoNGe.Inc</title>
+  <meta name="description" content="SPoNGe.Inc">
+  
+  <!-- Favicon -->
+  <link rel="icon" href="assets/stp.png" type="image/png">
+  <meta name="theme-color" content="#233055">
+  
+  <!-- Social preview (iMessage, Slack, etc.) -->
+  <meta property="og:title" content="SPoNGe.Inc">
+  <meta property="og:description" content="SPoNGe.Inc">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/WideMirrorLake.svg">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     html {
       height: 100%;
@@ -43,11 +55,20 @@
       pointer-events: none;
       user-select: none;
     }
+    
+    /* Make the sky area taller on small screens by reducing lake height */
+    @media (max-width: 600px) {
+      #lake {
+        height: 110vh;
+        min-height: 110vh;
+        max-height: 110vh;
+      }
+    }
   </style>
 </head>
 <body>
   <div id="canvas-container"></div>
-  <img id="lake" src="assets/WideMirrorLake.svg" alt="Mirror Lake silhouette" />
+  <img id="lake" src="assets/MirrorLakeCentered.svg" alt="Mirror Lake silhouette" />
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>
